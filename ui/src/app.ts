@@ -77,20 +77,30 @@ export class App {
       }
     });
     this.title.addEventListener("blur", () => void this.commitTitle());
+    // The title wraps to fit the window, so its height follows its width and
+    // the font, which can arrive after the first layout.
+    let titleWidth = 0;
+    new ResizeObserver(() => {
+      if (this.title.clientWidth === titleWidth) return;
+      titleWidth = this.title.clientWidth;
+      this.fitTitle();
+    }).observe(this.title);
+    document.fonts.addEventListener("loadingdone", () => this.fitTitle());
 
     this.addDayButton.addEventListener("click", () => this.editor.addDay(new Date()));
 
-    // Clicks in the margins around the text land in the text.
+    // A click in the margins around the text acts as a click at the nearest
+    // point of the text, so it can also start a drag selection: the editor
+    // gets the mousedown there, and follows the mouse from then on.
     this.scroller.addEventListener("mousedown", (event) => {
       if (event.target !== this.scroller && event.target !== this.docPane) return;
       if (!this.session) return;
       event.preventDefault();
-      const view = this.editor.view;
-      const rect = view.contentDOM.getBoundingClientRect();
+      const content = this.editor.view.contentDOM;
+      const rect = content.getBoundingClientRect();
       const x = Math.min(Math.max(event.clientX, rect.left + 1), rect.right - 1);
-      const pos = view.posAtCoords({ x, y: event.clientY }, false);
-      view.dispatch({ selection: { anchor: pos } });
-      view.focus();
+      const y = Math.min(Math.max(event.clientY, rect.top + 1), rect.bottom - 1);
+      content.dispatchEvent(new MouseEvent("mousedown", { ...pick(event), clientX: x, clientY: y }));
     });
 
     for (const button of document.querySelectorAll<HTMLButtonElement>("[data-create]")) {
@@ -397,4 +407,23 @@ export class App {
     clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => (this.toastEl.hidden = true), 4000);
   }
+}
+
+/** The parts of a mouse event needed to pass it on as another. */
+function pick(event: MouseEvent): MouseEventInit {
+  const { button, buttons, detail, shiftKey, metaKey, altKey, ctrlKey, screenX, screenY } = event;
+  return {
+    bubbles: true,
+    cancelable: true,
+    view: window,
+    button,
+    buttons,
+    detail,
+    shiftKey,
+    metaKey,
+    altKey,
+    ctrlKey,
+    screenX,
+    screenY,
+  };
 }
