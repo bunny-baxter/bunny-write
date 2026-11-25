@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Bunny Write</title>
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <section id="welcome" hidden>
+      <div class="drag-strip" data-tauri-drag-region></div>
+      <div class="welcome-card">
+        <img src="/icon.png" alt="" width="128" height="128" />
+        <h1>Bunny Write</h1>
+        <p>Your notes are plain markdown files in a folder you choose.</p>
+        <button class="primary">Choose a notes folder…</button>
+        <p class="welcome-error"></p>
+      </div>
+    </section>
+
+    <div id="app" hidden>
+      <aside id="sidebar">
+        <div class="sidebar-top" data-tauri-drag-region></div>
+        <div class="search-row">
+          <label class="search-box">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+              <path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+            <input id="search" type="search" placeholder="Search" spellcheck="false" autocomplete="off" />
+            <kbd>⌘K</kbd>
+          </label>
+        </div>
+        <div class="new-row">
+          <button class="new-button" data-create="document" title="New document (⌘N)">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 3.5v9M3.5 8h9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            </svg>
+            Document
+          </button>
+          <button class="new-button" data-create="journal" title="New journal (⇧⌘N)">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 3.5v9M3.5 8h9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            </svg>
+            Journal
+          </button>
+        </div>
+        <nav id="nav"></nav>
+        <button id="folder" class="folder">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M2 4.5c0-.8.7-1.5 1.5-1.5h3l1.5 1.5h4.5c.8 0 1.5.7 1.5 1.5v5.5c0 .8-.7 1.5-1.5 1.5h-9c-.8 0-1.5-.7-1.5-1.5z" fill="none" stroke="currentColor" stroke-width="1.3" />
+          </svg>
+          <span id="folder-name"></span>
+        </button>
+      </aside>
+
+      <main id="main">
+        <div class="main-top" data-tauri-drag-region></div>
+        <div id="scroller">
+          <article id="doc" hidden>
+            <textarea id="title" rows="1" spellcheck="true" placeholder="Untitled" aria-label="Title"></textarea>
+            <button id="add-day" hidden>
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M8 3.5v9M3.5 8h9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+              </svg>
+              <span class="label">Add today</span>
+            </button>
+            <div id="editor"></div>
+          </article>
+          <div id="empty" hidden>
+            <p>No document open.</p>
+            <div class="empty-actions">
+              <button data-create="document">New document <kbd>⌘N</kbd></button>
+              <button data-create="journal">New journal <kbd>⇧⌘N</kbd></button>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>
