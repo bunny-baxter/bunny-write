@@ -38,6 +38,15 @@ const ITEM =
 
 export const TAB_COLS = 4;
 
+/** Where the text of the list item on the line at `pos` starts, past its
+ * marker and checkbox; null if the line isn't a list item. */
+export function listTextStart(state: EditorState, pos: number): number | null {
+  const line = state.doc.lineAt(pos);
+  const item = parseItem(line.text);
+  if (!item || inCodeBlock(state, line.from)) return null;
+  return line.from + item.markerEnd;
+}
+
 export function parseItem(text: string): ListItem | null {
   const m = ITEM.exec(text);
   if (!m) return null;

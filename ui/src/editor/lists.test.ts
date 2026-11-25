@@ -5,6 +5,7 @@ import {
   continueList,
   deleteIndent,
   indentList,
+  listTextStart,
   markerWidget,
   outdentList,
   parseItem,
@@ -215,5 +216,22 @@ describe("bullets and checkboxes drawn as widgets", () => {
     expect(redirectTyping("- [ ]", 5, "c")).toEqual({ offset: 5, prefix: " " });
     expect(redirectTyping("- [ ]", 5, " ")).toBeNull();
     expect(redirectTyping("- [ ]", 0, "c")).toEqual({ offset: 5, prefix: " " });
+  });
+});
+
+describe("where a list line's text starts", () => {
+  const start = (text: string) => listTextStart(EditorState.create({ doc: text, extensions: [markdownSupport()] }), 0);
+  it("is past the bullet, number or checkbox", () => {
+    expect(start("- item")).toBe(2);
+    expect(start("\t\t* item")).toBe(4);
+    expect(start("12. item")).toBe(4);
+    expect(start("- [ ] task")).toBe(6);
+    expect(start("3) [x] task")).toBe(7);
+  });
+
+  it("is null off a list line", () => {
+    expect(start("plain")).toBeNull();
+    expect(start("\tindented")).toBeNull();
+    expect(start("```\n- in code\n```".split("\n")[0])).toBeNull();
   });
 });

@@ -1,6 +1,12 @@
 // The CodeMirror editor for one document at a time.
 
-import { defaultKeymap, history, historyKeymap, insertNewline } from "@codemirror/commands";
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  insertNewline,
+  isolateHistory,
+} from "@codemirror/commands";
 import { insertNewlineContinueMarkup } from "@codemirror/lang-markdown";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import { indentUnit, syntaxHighlighting } from "@codemirror/language";
@@ -13,10 +19,12 @@ import {
   EditorState,
   type Extension,
   Prec,
+  type SelectionRange,
   type StateCommand,
   Transaction,
 } from "@codemirror/state";
 import {
+  type Command,
   EditorView,
   drawSelection,
   highlightSpecialChars,
@@ -32,6 +40,7 @@ import {
   deleteIndent,
   inCodeBlock,
   indentList,
+  listTextStart,
   outdentList,
   redirectTyping,
   renumberLists,
@@ -39,6 +48,7 @@ import {
 } from "./lists";
 import { markdownSupport } from "./markdown";
 import { htmlToMarkdown } from "./paste";
+import { dashBefore } from "./typography";
 import { editorTheme, highlightStyle } from "./theme";
 
 /** Marks changes that came from disk rather than from typing. */
@@ -91,6 +101,75 @@ const codeInput = EditorView.inputHandler.of((view, from, to, text) => {
   const { state } = view;
   if (state.selection.ranges.some((range) => range.empty || inCodeBlock(state, range.from))) return false;
   return toggleStyle("code")(view);
+});
+
+/** "--" becomes an em dash when the next character is typed. The dash is an
+ * undo step of its own, so ⌘Z straight after gives back "--". */
+const dashInput = EditorView.inputHandler.of((view, from, to, text) => {
+  if (from !== to) return false;
+  const line = view.state.doc.lineAt(from);
+  if (!dashBefore(line.text.slice(0, from - line.from), text)) return false;
+  if (inCodeBlock(view.state, line.from)) return false;
+  view.dispatch({
+    changes: { from, insert: text },
+    selection: EditorSelection.cursor(from + text.length),
+    userEvent: "input.type",
+  });
+  view.dispatch({
+    changes: { from: from - 2, to: from, insert: "—" },
+    annotations: isolateHistory.of("full"),
+    userEvent: "input.type",
+  });
+  return true;
+});
+
+/** ⌘← and Home (`wrap`, which stop at each wrapped row's start first) and
+ * Ctrl+A on a list line go to the start of the item's text, not in front of
+ * its bullet, number or checkbox. Other lines behave as usual. Selecting
+ * (with Shift) from the text start goes on to the line start, so the marker
+ * can be selected too. */
+function toLineStart(wrap: boolean, extend: boolean): Command {
+  return (view) => {
+    const { state } = view;
+    const ranges = state.selection.ranges;
+    if (ranges.every((range) => listTextStart(state, range.head) === null)) return false;
+    const target = (range: SelectionRange) => {
+      let moved = view.moveToLineBoundary(range, false, wrap);
+      const line = state.doc.lineAt(range.head);
+      if (wrap && moved.head === range.head && moved.head !== line.from) {
+        moved = view.moveToLineBoundary(range, false, false);
+      }
+      const textStart = listTextStart(state, range.head);
+      if (textStart === null) return moved.head;
+      if (extend && range.head === textStart) return line.from;
+      return Math.max(moved.head, textStart);
+    };
+    const selection = EditorSelection.create(
+      ranges.map((range) =>
+        extend ? EditorSelection.range(range.anchor, target(range)) : EditorSelection.cursor(target(range)),
+      ),
+      state.selection.mainIndex,
+    );
+    view.dispatch({ selection, scrollIntoView: true, userEvent: "select" });
+    return true;
+  };
+}
+
+/** A click inside selected text starts a new selection there, rather than
+ * picking the text up to drag it somewhere else. */
+const noDragMove = EditorView.domEventHandlers({
+  mousedown(event, view) {
+    if (event.button !== 0 || event.detail > 1) return false;
+    if (event.shiftKey || event.metaKey || event.altKey || event.ctrlKey) return false;
+    const { main } = view.state.selection;
+    if (main.empty) return false;
+    const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+    if (pos === null || pos < main.from || pos > main.to) return false;
+    // CodeMirror decides whether to drag from the selection at the time of
+    // the click; with it gone, the click selects as usual.
+    view.dispatch({ selection: EditorSelection.cursor(pos) });
+    return false;
+  },
 });
 
 /** Pastes formatted text (from Google Docs, a web page) as markdown. Plain
@@ -152,6 +231,9 @@ export class Editor {
           { key: "Mod-i", run: toggleStyle("italic") },
           { key: "Mod-b", run: toggleStyle("bold") },
           { key: "Mod-Shift-v", run: pastePlain },
+          { mac: "Cmd-ArrowLeft", run: toLineStart(true, false), shift: toLineStart(true, true) },
+          { key: "Home", run: toLineStart(true, false), shift: toLineStart(true, true) },
+          { mac: "Ctrl-a", run: toLineStart(false, false), shift: toLineStart(false, true) },
         ]),
       ),
       keymap.of([
@@ -174,7 +256,9 @@ export class Editor {
       checkboxInput,
       markerInput,
       codeInput,
+      dashInput,
       richPaste,
+      noDragMove,
       renumberLists,
       search({ top: true }),
       placeholder("Start writing…"),
