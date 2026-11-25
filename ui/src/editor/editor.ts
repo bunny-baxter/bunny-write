@@ -2,6 +2,7 @@
 
 import { defaultKeymap, history, historyKeymap, insertNewline } from "@codemirror/commands";
 import { insertNewlineContinueMarkup } from "@codemirror/lang-markdown";
+import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import { indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { search, searchKeymap } from "@codemirror/search";
@@ -37,6 +38,7 @@ import {
   toggleTask,
 } from "./lists";
 import { markdownSupport } from "./markdown";
+import { htmlToMarkdown } from "./paste";
 import { editorTheme, highlightStyle } from "./theme";
 
 /** Marks changes that came from disk rather than from typing. */
@@ -91,6 +93,42 @@ const codeInput = EditorView.inputHandler.of((view, from, to, text) => {
   return toggleStyle("code")(view);
 });
 
+/** Pastes formatted text (from Google Docs, a web page) as markdown. Plain
+ * text, pastes into code blocks, and code copied from an editor go in as
+ * they are. */
+const richPaste = EditorView.domEventHandlers({
+  paste(event, view) {
+    const html = event.clipboardData?.getData("text/html");
+    if (!html) return false;
+    const { state } = view;
+    if (state.selection.ranges.some((range) => inCodeBlock(state, range.from))) return false;
+    const markdown = htmlToMarkdown(html);
+    if (markdown === null) return false;
+    event.preventDefault();
+    insertPasted(view, markdown);
+    return true;
+  },
+});
+
+function insertPasted(view: EditorView, text: string) {
+  view.dispatch(
+    view.state.update(view.state.replaceSelection(text), {
+      scrollIntoView: true,
+      userEvent: "input.paste",
+    }),
+  );
+}
+
+/** ⌘⇧V: paste the clipboard's plain text, skipping any formatting. */
+function pastePlain(view: EditorView): boolean {
+  readText()
+    .then((text) => {
+      if (text) insertPasted(view, text.replace(/\r\n?/g, "\n"));
+    })
+    .catch(() => {});
+  return true;
+}
+
 export interface EditorHooks {
   /** The text changed through editing (not through `replaceFromDisk`). */
   onChange(): void;
@@ -113,6 +151,7 @@ export class Editor {
           { key: "Mod-Enter", run: toggleTask },
           { key: "Mod-i", run: toggleStyle("italic") },
           { key: "Mod-b", run: toggleStyle("bold") },
+          { key: "Mod-Shift-v", run: pastePlain },
         ]),
       ),
       keymap.of([
@@ -135,6 +174,7 @@ export class Editor {
       checkboxInput,
       markerInput,
       codeInput,
+      richPaste,
       renumberLists,
       search({ top: true }),
       placeholder("Start writing…"),

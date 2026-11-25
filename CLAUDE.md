@@ -21,6 +21,7 @@ an old spec.
 | `ui/src/sidebar.ts` | Search box, pinned and all-documents lists, search results. |
 | `ui/src/editor/lists.ts` | Tab / Shift+Tab / Enter on lists, checkboxes, renumbering, typing around drawn markers. |
 | `ui/src/editor/format.ts` | ⌘I, ⌘B and typed `` ` `` wrapping (and unwrapping) selected text. |
+| `ui/src/editor/paste.ts` | Pasted HTML (Google Docs, web pages) to markdown. Its tests run under jsdom. |
 | `ui/src/editor/journal.ts` | Date headers and the add-day button's logic. |
 | `ui/src/editor/decorations.ts` | Line styling: headers, quotes, code blocks, list hanging indents, bullet and checkbox widgets. |
 | `ui/src/editor/markdown.ts` | The markdown dialect (GFM bits on, setext/indented code/HTML off). |
@@ -73,6 +74,11 @@ cp icons/128x128@2x.png ui/public/icon.png
   matched in `styles.css`). They are atomic ranges, so Backspace after one
   deletes the whole marker. Numbers stay text; their width is measured in
   the editor font (`TextMeasure`) for the hanging indent.
+- **Pasting converts HTML to markdown** (`htmlToMarkdown`, hooked up as a
+  paste handler in `editor.ts`). Google Docs puts formatting in inline
+  styles on spans rather than tags, so styles win over tags. A paste into a
+  code block, or one that is all monospace (copied from a code editor), goes
+  in as plain text. ⌘⇧V reads plain text through the clipboard plugin.
 - **Highlight classes are fixed names** (`cm-md-*`) styled in `styles.css`.
   When one span carries several, CSS order decides, and `.cm-md-mark` (the
   dimmed control characters) is deliberately last.
