@@ -107,7 +107,7 @@ svg {
 }
 
 #sidebar {
-  width: 272px;
+  width: 304px;
   flex: none;
   display: flex;
   flex-direction: column;
@@ -137,10 +137,9 @@ svg {
   overflow-x: hidden;
 }
 
+/* The page fills the window; the side margins grow a little with it. */
 #doc {
-  max-width: 46rem;
-  margin: 0 auto;
-  padding: 18px 48px 0;
+  padding: 18px clamp(40px, 5vw, 88px) 0;
 }
 
 /* ------------------------------------------------------------------------ */
