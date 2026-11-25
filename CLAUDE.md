@@ -4,9 +4,9 @@ A personal markdown note-taking app: a sidebar of documents and journals, and
 an editor that styles markdown as you type while keeping the control
 characters visible but dimmed. Tauri 2 (Rust) around a CodeMirror 6 editor.
 
-What it should do is in `SPEC_V1.md`, with the changes in `SPEC_V2.md` and
-then `SPEC_V3.md` on top. All are frozen: new requirements go in a new
-`SPEC_V4.md`, not edits to an old spec.
+What it should do is in `SPEC_V1.md`, with the changes in `SPEC_V2.md`,
+`SPEC_V3.md` and `SPEC_V4.md` on top, in that order. All are frozen: new
+requirements go in a new `SPEC_V5.md`, not edits to an old spec.
 
 ## Layout
 
@@ -22,6 +22,7 @@ then `SPEC_V3.md` on top. All are frozen: new requirements go in a new
 | `ui/src/editor/lists.ts` | Tab / Shift+Tab / Enter on lists, checkboxes, renumbering, typing around drawn markers. |
 | `ui/src/editor/format.ts` | ⌘I, ⌘B and typed `` ` `` wrapping (and unwrapping) selected text. |
 | `ui/src/editor/paste.ts` | Pasted HTML (Google Docs, web pages) to markdown. Its tests run under jsdom. |
+| `ui/src/editor/typography.ts` | When typing `--` makes an em dash. |
 | `ui/src/editor/journal.ts` | Date headers and the add-day button's logic. |
 | `ui/src/editor/decorations.ts` | Line styling: headers, quotes, code blocks, list hanging indents, bullet and checkbox widgets. |
 | `ui/src/editor/markdown.ts` | The markdown dialect (GFM bits on, setext/indented code/HTML off). |
@@ -117,6 +118,11 @@ serves it on :1420); puppeteer-core can then type, click and screenshot.
 - **Typing in front of a drawn bullet or checkbox is redirected** after it
   (`redirectTyping`, via an input handler in `editor.ts`), since text there
   would stop the line being a list item.
+- **Clicks in the page margins are passed to the editor** as a synthetic
+  mousedown at the nearest point of the text (`app.ts`), so CodeMirror's own
+  drag selection takes over. The margins are padding on `#doc`, outside the
+  editor, on purpose: CodeMirror draws selections across its content box's
+  padding, so margins inside the editor would fill with selection colour.
 - **Numbered lists renumber only after list commands, deletes, pastes and
   moves** (`renumberLists`), not while typing, so a list can start at any
   number.
