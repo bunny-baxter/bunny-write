@@ -20,6 +20,7 @@ an old spec.
 | `ui/src/app.ts` | The frontend controller: opening, autosave, renames, menus, shortcuts. |
 | `ui/src/sidebar.ts` | Search box, pinned and all-documents lists, search results. |
 | `ui/src/editor/lists.ts` | Tab / Shift+Tab / Enter on lists, checkboxes, renumbering, typing around drawn markers. |
+| `ui/src/editor/format.ts` | ⌘I, ⌘B and typed `` ` `` wrapping (and unwrapping) selected text. |
 | `ui/src/editor/journal.ts` | Date headers and the add-day button's logic. |
 | `ui/src/editor/decorations.ts` | Line styling: headers, quotes, code blocks, list hanging indents, bullet and checkbox widgets. |
 | `ui/src/editor/markdown.ts` | The markdown dialect (GFM bits on, setext/indented code/HTML off). |

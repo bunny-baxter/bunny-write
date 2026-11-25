@@ -23,6 +23,7 @@ import {
   placeholder,
 } from "@codemirror/view";
 import { blockStyles, editorClicks, isJournal, remeasureWhenFontsLoad } from "./decorations";
+import { toggleStyle } from "./format";
 import { addDayEdit } from "./journal";
 import {
   checkboxFromBracket,
@@ -82,6 +83,14 @@ const markerInput = EditorView.inputHandler.of((view, from, to, text) => {
   return true;
 });
 
+/** Typing "`" over selected text makes it code instead of replacing it. */
+const codeInput = EditorView.inputHandler.of((view, from, to, text) => {
+  if (text !== "`" || from === to) return false;
+  const { state } = view;
+  if (state.selection.ranges.some((range) => range.empty || inCodeBlock(state, range.from))) return false;
+  return toggleStyle("code")(view);
+});
+
 export interface EditorHooks {
   /** The text changed through editing (not through `replaceFromDisk`). */
   onChange(): void;
@@ -102,6 +111,8 @@ export class Editor {
           { key: "Tab", run: indentList, shift: outdentList },
           { key: "Backspace", run: deleteIndent },
           { key: "Mod-Enter", run: toggleTask },
+          { key: "Mod-i", run: toggleStyle("italic") },
+          { key: "Mod-b", run: toggleStyle("bold") },
         ]),
       ),
       keymap.of([
@@ -123,6 +134,7 @@ export class Editor {
       editorClicks(hooks.openUrl),
       checkboxInput,
       markerInput,
+      codeInput,
       renumberLists,
       search({ top: true }),
       placeholder("Start writing…"),
