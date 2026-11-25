@@ -4,9 +4,9 @@ A personal markdown note-taking app: a sidebar of documents and journals, and
 an editor that styles markdown as you type while keeping the control
 characters visible but dimmed. Tauri 2 (Rust) around a CodeMirror 6 editor.
 
-What it should do is in `SPEC_V1.md`, with the changes in `SPEC_V2.md` on
-top. Both are frozen: new requirements go in a new `SPEC_V3.md`, not edits to
-an old spec.
+What it should do is in `SPEC_V1.md`, with the changes in `SPEC_V2.md` and
+then `SPEC_V3.md` on top. All are frozen: new requirements go in a new
+`SPEC_V4.md`, not edits to an old spec.
 
 ## Layout
 
