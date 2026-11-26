@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Option 5 (wildcard): the markdown heading mark as a bunny. The two
+       uprights of the # grow into ears, the middle square is the face, and
+       a caret sits after it, as in the editor. -->
+  <defs>
+    <linearGradient id="bg" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#232046"/>
+      <stop offset="1" stop-color="#0e0e15"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="470" cy="560" r="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffb894" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#ffb894" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="peach" gradientUnits="userSpaceOnUse" x1="0" y1="160" x2="0" y2="860">
+      <stop offset="0" stop-color="#ffe3d3"/>
+      <stop offset="0.5" stop-color="#ffc4a4"/>
+      <stop offset="1" stop-color="#ffa27a"/>
+    </linearGradient>
+    <clipPath id="squircle">
+      <rect x="100" y="100" width="824" height="824" rx="186"/>
+    </clipPath>
+    <filter id="drop" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#000" flood-opacity="0.45"/>
+    </filter>
+    <filter id="lift" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#05040c" flood-opacity="0.6"/>
+    </filter>
+  </defs>
+
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)" filter="url(#drop)"/>
+  <g clip-path="url(#squircle)">
+    <circle cx="470" cy="560" r="380" fill="url(#glow)"/>
+
+    <!-- the mark leans like a monospace #; drawn upright, then skewed -->
+    <g transform="translate(470 600) skewX(-9) translate(-470 -600)" filter="url(#lift)">
+      <!-- ears: the uprights widen and splay above the top bar -->
+      <g transform="rotate(-13 370 560)">
+        <rect x="308" y="150" width="124" height="420" rx="62" fill="url(#peach)"/>
+        <rect x="344" y="196" width="52" height="260" rx="26" fill="#8c84f0"/>
+      </g>
+      <g transform="rotate(4 574 560)">
+        <rect x="512" y="150" width="124" height="420" rx="62" fill="url(#peach)"/>
+        <rect x="548" y="196" width="52" height="260" rx="26" fill="#8c84f0"/>
+      </g>
+      <!-- uprights below -->
+      <rect x="334" y="470" width="72" height="404" rx="36" fill="url(#peach)"/>
+      <rect x="538" y="470" width="72" height="404" rx="36" fill="url(#peach)"/>
+      <!-- the two bars -->
+      <rect x="216" y="516" width="512" height="72" rx="36" fill="url(#peach)"/>
+      <rect x="216" y="692" width="512" height="72" rx="36" fill="url(#peach)"/>
+    </g>
+    <!-- face in the middle square (not skewed, so the eyes stay round) -->
+    <circle cx="440" cy="630" r="12" fill="#ffd6c0"/>
+    <circle cx="492" cy="630" r="12" fill="#ffd6c0"/>
+    <path d="M 456 654 L 476 654 L 466 666 Z" fill="#ff9f7e" stroke="#ff9f7e" stroke-width="6" stroke-linejoin="round"/>
+
+    <!-- caret -->
+    <rect x="774" y="500" width="22" height="300" rx="11" fill="#ffb894"/>
+  </g>
+</svg>

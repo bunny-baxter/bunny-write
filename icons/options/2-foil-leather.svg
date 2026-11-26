@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Option 2: the nib-with-ears drawn as a single line, foil-stamped into
+       an indigo leather journal cover with a stitched edge. -->
+  <defs>
+    <linearGradient id="hide" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#3a3580"/>
+      <stop offset="0.5" stop-color="#27235a"/>
+      <stop offset="1" stop-color="#16142e"/>
+    </linearGradient>
+    <radialGradient id="vignette" cx="512" cy="470" r="560" gradientUnits="userSpaceOnUse">
+      <stop offset="0.55" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#05040f" stop-opacity="0.55"/>
+    </radialGradient>
+    <linearGradient id="foil" gradientUnits="userSpaceOnUse" x1="300" y1="150" x2="720" y2="880">
+      <stop offset="0" stop-color="#fff3e6"/>
+      <stop offset="0.28" stop-color="#ffc7a2"/>
+      <stop offset="0.5" stop-color="#e48c64"/>
+      <stop offset="0.68" stop-color="#ffd8bd"/>
+      <stop offset="0.85" stop-color="#f4a57c"/>
+      <stop offset="1" stop-color="#ffd2b4"/>
+    </linearGradient>
+    <clipPath id="squircle">
+      <rect x="100" y="100" width="824" height="824" rx="186"/>
+    </clipPath>
+    <filter id="drop" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#000" flood-opacity="0.45"/>
+    </filter>
+    <filter id="leather" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="2" seed="7" result="pebble"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.7" numOctaves="2" seed="3" result="fine"/>
+      <feComposite in="pebble" in2="fine" operator="arithmetic" k2="0.7" k3="0.3" result="noise"/>
+      <feDiffuseLighting in="noise" surfaceScale="3" diffuseConstant="1" lighting-color="#ffffff" result="lit">
+        <feDistantLight azimuth="235" elevation="58"/>
+      </feDiffuseLighting>
+      <feComponentTransfer in="lit" result="litSoft">
+        <feFuncR type="linear" slope="0.45" intercept="0.62"/>
+        <feFuncG type="linear" slope="0.45" intercept="0.62"/>
+        <feFuncB type="linear" slope="0.45" intercept="0.62"/>
+      </feComponentTransfer>
+      <feComposite in="litSoft" in2="SourceGraphic" operator="arithmetic" k1="1"/>
+      <feComposite in2="SourceAlpha" operator="in"/>
+    </filter>
+    <filter id="pressDark" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="2.5"/>
+    </filter>
+    <filter id="foilGrain" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="1" seed="11" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 -0.9 0.62" result="speck"/>
+      <feComposite in="speck" in2="SourceGraphic" operator="in" result="speckIn"/>
+      <feBlend in="speckIn" in2="SourceGraphic" mode="multiply"/>
+    </filter>
+    <!-- hide the ear outlines where they pass behind the nib -->
+    <mask id="behindNib" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <rect width="1024" height="1024" fill="#fff"/>
+      <path d="M 512 812 C 488 760, 400 668, 378 600 C 356 532, 400 470, 512 470
+               C 624 470, 668 532, 646 600 C 624 668, 536 760, 512 812 Z" fill="#000"/>
+    </mask>
+
+    <g id="mark" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="24">
+      <g mask="url(#behindNib)">
+        <g transform="rotate(-14 452 520)">
+          <rect x="398" y="176" width="108" height="380" rx="54"/>
+          <path d="M 452 250 L 452 430"/>
+        </g>
+        <g transform="rotate(14 572 520)">
+          <rect x="518" y="176" width="108" height="380" rx="54"/>
+          <path d="M 572 250 L 572 430"/>
+        </g>
+      </g>
+      <path d="M 512 812 C 488 760, 400 668, 378 600 C 356 532, 400 470, 512 470
+               C 624 470, 668 532, 646 600 C 624 668, 536 760, 512 812 Z"/>
+      <path d="M 512 600 L 512 796"/>
+      <circle cx="512" cy="590" r="26" stroke="none" fill="currentColor"/>
+      <path d="M 540 838 C 610 862, 690 862, 790 826" stroke-width="18"/>
+    </g>
+  </defs>
+
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#hide)" filter="url(#drop)"/>
+
+  <g clip-path="url(#squircle)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#hide)" filter="url(#leather)"/>
+    <rect x="100" y="100" width="824" height="824" fill="url(#vignette)"/>
+
+    <!-- stitched edge: a pressed groove with thread running along it -->
+    <rect x="146" y="146" width="732" height="732" rx="142" fill="none"
+          stroke="#07061a" stroke-opacity="0.55" stroke-width="12"/>
+    <rect x="146" y="148" width="732" height="732" rx="142" fill="none"
+          stroke="#8c84f0" stroke-opacity="0.12" stroke-width="10"/>
+    <rect x="146" y="146" width="732" height="732" rx="142" fill="none"
+          stroke="#ffd6c0" stroke-opacity="0.8" stroke-width="6"
+          stroke-dasharray="20 14" stroke-linecap="round"/>
+
+    <g transform="translate(512 520) scale(0.82) translate(-512 -506)">
+      <!-- pressed into the leather: dark lip above, faint light lip below -->
+      <use xlink:href="#mark" stroke="#05040f" color="#05040f" stroke-opacity="0.8" fill-opacity="0.8"
+           transform="translate(0 -4)" filter="url(#pressDark)"/>
+      <use xlink:href="#mark" stroke="#9d97ff" color="#9d97ff" fill-opacity="0.22" stroke-opacity="0.22"
+           transform="translate(0 5)" filter="url(#pressDark)"/>
+      <g filter="url(#foilGrain)">
+        <use xlink:href="#mark" stroke="url(#foil)" color="transparent"/>
+        <circle cx="512" cy="590" r="26" fill="url(#foil)"/>
+      </g>
+    </g>
+  </g>
+</svg>
