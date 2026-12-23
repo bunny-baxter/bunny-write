@@ -3,6 +3,7 @@ name = "bunny-write-2"
 version = "0.1.0"
 edition = "2024"
 description = "A personal markdown note-taking app"
+license = "0BSD"
 
 [lib]
 name = "bunny_write"
