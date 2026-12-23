@@ -41,7 +41,7 @@ npm test
 
 - [`AGENTS.md`](AGENTS.md) covers the code layout, how it fits together, and
   the gotchas. It's written for coding agents but works for people too.
-- [`SPEC_V1.md`](SPEC_V1.md) to [`SPEC_V4.md`](SPEC_V4.md) say what the app
+- [`SPEC_V1.md`](SPEC_V1.md) to [`SPEC_V5.md`](SPEC_V5.md) say what the app
   should do. Each one adds to the ones before it.
 
 ## License

@@ -4,16 +4,22 @@ A personal markdown note-taking app: a sidebar of documents and journals, and
 an editor that styles markdown as you type while keeping the control
 characters visible but dimmed. Tauri 2 (Rust) around a CodeMirror 6 editor.
 
-What it should do is in `SPEC_V1.md`, with the changes in `SPEC_V2.md`,
-`SPEC_V3.md` and `SPEC_V4.md` on top, in that order. All are frozen: new
-requirements go in a new `SPEC_V5.md`, not edits to an old spec.
+What it should do is in `SPEC_V1.md`, with the changes in `SPEC_V2.md` to
+`SPEC_V5.md` on top, in that order. All are frozen: new requirements go in a
+new `SPEC_V6.md`, not edits to an old spec.
+
+**Raise `version` in `Cargo.toml` with every round of changes** (0.2.0 to 0.3.0
+for features, 0.2.1 for fixes). It is what About shows, and the user compares
+it between computers. It is the only copy: `tauri.conf.json` and `package.json`
+leave it out on purpose, and Tauri falls back to `Cargo.toml`.
 
 ## Layout
 
 | Path | What it holds |
 | --- | --- |
-| `src/main.rs` | Tauri shell: commands, the folder watcher, quit handling, the test hook. |
+| `src/main.rs` | Tauri shell: commands, the menu bar, the file watchers, quit handling, the test hook. |
 | `src/vault.rs` | The notes folder: read, save, rename, create, trash, refresh from disk. |
+| `src/external.rs` | Files opened from outside the notes folder, read and saved verbatim. |
 | `src/frontmatter.rs` | The YAML block at the top of each file. |
 | `src/search.rs` | Full-text search with UTF-16 snippet offsets. |
 | `src/state.rs` | Pins and the last-opened document, stored in `<folder>/.bunny-write/state.json`; the sidebar listing. |
@@ -22,6 +28,7 @@ requirements go in a new `SPEC_V5.md`, not edits to an old spec.
 | `ui/src/editor/lists.ts` | Tab / Shift+Tab / Enter on lists, checkboxes, renumbering, typing around drawn markers. |
 | `ui/src/editor/format.ts` | ⌘I, ⌘B and typed `` ` `` wrapping (and unwrapping) selected text. |
 | `ui/src/editor/paste.ts` | Pasted HTML (Google Docs, web pages) to markdown. Its tests run under jsdom. |
+| `ui/src/editor/copy.ts` | Copy for Slack / Google Docs: markdown to HTML and plain text. |
 | `ui/src/editor/typography.ts` | When typing `--` makes an em dash. |
 | `ui/src/editor/journal.ts` | Date headers and the add-day button's logic. |
 | `ui/src/editor/decorations.ts` | Line styling: headers, quotes, code blocks, list hanging indents, bullet and checkbox widgets. |
@@ -84,6 +91,18 @@ cp icons/128x128@2x.png ui/public/icon.png
   styles on spans rather than tags, so styles win over tags. A paste into a
   code block, or one that is all monospace (copied from a code editor), goes
   in as plain text. ⌘⇧V reads plain text through the clipboard plugin.
+- **Copying for Slack and Google Docs writes HTML** (`clipForSlack`,
+  `clipForDocs`) in the shape Google Docs itself uses, with an inner `<ul>`
+  beside its `<li>` rather than in it, since Slack is reported to flatten the
+  usual nesting. Neither app documents what it accepts, so check changes by
+  pasting into the real thing.
+- **An external file's id is its absolute path**; a note's is relative, so the
+  two share commands (`open_document`, `save_document`) and the frontend tells
+  them apart with `isExternal`. Which ones are open is kept in the app's
+  `config.json`, not `state.json`, because the notes folder may sync to a
+  computer that doesn't have them.
+- **Menu bar items emit a `menu` event** with their id, handled in
+  `App.onMenu`.
 - **Highlight classes are fixed names** (`cm-md-*`) styled in `styles.css`.
   When one span carries several, CSS order decides, and `.cm-md-mark` (the
   dimmed control characters) is deliberately last.
@@ -132,9 +151,14 @@ serves it on :1420); puppeteer-core can then type, click and screenshot.
   little more with each margin above. Use padding.
 - **Numbered lists renumber only after list commands, deletes, pastes and
   moves** (`renumberLists`), not while typing, so a list can start at any
-  number.
+  number. In external files (`keepNumbering`) only if every list was in order
+  before the edit.
 - The dev app's settings live in
-  `~/Library/Application Support/com.bunnywrite.app/config.json` (just the
-  folder path). Delete it to see the first-run screen again. It is shared
-  with the release app, so back it up before pointing the dev app at a test
-  folder.
+  `~/Library/Application Support/com.bunnywrite.app/config.json` (the folder
+  path and open external files). It is shared with the release app. To keep a
+  test away from it, run Vite (`npm run dev`) and the debug binary separately
+  with another home: `HOME=/tmp/home target/debug/bunny-write-2`. With no
+  config there, it shows the first-run screen.
+- **The installed app and a dev one have the same process name**, so
+  AppleScript's System Events can pick the wrong one even when given a pid.
+  Use the accessibility API by pid instead.
