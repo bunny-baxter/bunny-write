@@ -452,7 +452,11 @@ svg {
 
 /* ------------------------------------------------------------------------ */
 /* Editor content. Selectors carry three classes so they beat CodeMirror's
-   own `.cm-line` padding. */
+   own `.cm-line` padding.
+
+   Lines must never have a vertical margin: CodeMirror doesn't count margins
+   in its line heights, so every click below one lands too far down. Use
+   padding instead. */
 
 .cm-content .cm-line.cm-section-header {
   font-size: 1.36em;
@@ -466,10 +470,10 @@ svg {
   font-size: 1.62em;
   line-height: 1.3;
   padding-top: 1.1em;
-  padding-bottom: 0.15em;
-  margin-bottom: 0.3em;
+  padding-bottom: calc(0.45em + 1px);
   color: var(--date);
-  border-bottom: 1px solid var(--peach-line);
+  /* The rule under the date, with 0.3em of the padding below it. */
+  background: linear-gradient(var(--peach-line), var(--peach-line)) no-repeat left bottom 0.3em / 100% 1px;
 }
 
 /* The blank line above already makes the gap. */
@@ -601,6 +605,11 @@ svg {
 
 .cm-task-done-text {
   opacity: 0.45;
+}
+
+/* `selectedRows` in selection.ts draws the selection instead. */
+.cm-selectionLayer {
+  display: none;
 }
 
 /* Highlight classes. Order matters: later rules win when a span has several,

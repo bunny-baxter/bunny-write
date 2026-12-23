@@ -48,6 +48,7 @@ import {
 } from "./lists";
 import { markdownSupport } from "./markdown";
 import { htmlToMarkdown } from "./paste";
+import { selectedRows } from "./selection";
 import { dashBefore } from "./typography";
 import { editorTheme, highlightStyle } from "./theme";
 
@@ -244,6 +245,7 @@ export class Editor {
       ]),
       history(),
       drawSelection(),
+      selectedRows,
       highlightSpecialChars(),
       EditorView.lineWrapping,
       EditorState.tabSize.of(4),
