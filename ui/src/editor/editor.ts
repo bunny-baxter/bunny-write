@@ -14,7 +14,6 @@ import { languages } from "@codemirror/language-data";
 import { search, searchKeymap } from "@codemirror/search";
 import {
   Annotation,
-  Compartment,
   EditorSelection,
   EditorState,
   type Extension,
@@ -38,8 +37,11 @@ import {
   checkboxFromBracket,
   continueList,
   deleteIndent,
+  detectIndent,
   inCodeBlock,
   indentList,
+  keepNumbering,
+  listIndent,
   listTextStart,
   outdentList,
   redirectTyping,
@@ -215,9 +217,15 @@ export interface EditorHooks {
   openUrl(url: string): void;
 }
 
+export interface DocumentOptions {
+  journal?: boolean;
+  /** From outside the notes folder: list commands keep to the file's own
+   * indentation and numbering. */
+  external?: boolean;
+}
+
 export class Editor {
   readonly view: EditorView;
-  private readonly journal = new Compartment();
   private readonly extensions: Extension[];
 
   constructor(parent: HTMLElement, hooks: EditorHooks) {
@@ -275,20 +283,21 @@ export class Editor {
         }
       }),
     ];
-    this.view = new EditorView({ parent, state: this.createState("", false) });
+    this.view = new EditorView({ parent, state: this.createState("", {}) });
     remeasureWhenFontsLoad(this.view);
   }
 
-  private createState(text: string, journal: boolean): EditorState {
+  private createState(text: string, { journal = false, external = false }: DocumentOptions): EditorState {
+    const own = external ? [keepNumbering.of(true), listIndent.of(detectIndent(text))] : [];
     return EditorState.create({
       doc: text,
-      extensions: [this.extensions, this.journal.of(isJournal.of(journal))],
+      extensions: [this.extensions, isJournal.of(journal), own],
     });
   }
 
   /** Shows a different document, with fresh undo history. */
-  load(text: string, journal: boolean) {
-    this.view.setState(this.createState(text, journal));
+  load(text: string, options: DocumentOptions) {
+    this.view.setState(this.createState(text, options));
   }
 
   get text(): string {

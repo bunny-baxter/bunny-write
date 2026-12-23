@@ -6,9 +6,9 @@
 // rename and the save after it must not cross.
 
 import { listen } from "@tauri-apps/api/event";
-import { open as chooseDirectory } from "@tauri-apps/plugin-dialog";
+import { open as choosePath } from "@tauri-apps/plugin-dialog";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
-import { type Doc, type Kind, type Listing, type Summary, type VaultChanged, api } from "./api";
+import { type Doc, type Kind, type Listing, type Summary, type VaultChanged, api, isExternal } from "./api";
 import { Editor } from "./editor/editor";
 import { addDayLabel, dateHeaders, nextJournalDay } from "./editor/journal";
 import { showMenu } from "./menu";
@@ -18,7 +18,7 @@ interface Session {
   /** Updated in place when a rename moves the file. */
   id: string;
   kind: Kind;
-  /** The title the file is named after. */
+  /** The title the file is named after; an external file's name. */
   savedTitle: string;
 }
 
@@ -44,7 +44,7 @@ export class App {
   private readonly toastEl = $("#toast");
 
   private folder = "";
-  private listing: Listing = { pinned: [], all: [], lastOpened: null };
+  private listing: Listing = { pinned: [], all: [], lastOpened: null, external: [] };
   private session: Session | null = null;
   private dirty = false;
   private saveTimer: number | undefined;
@@ -61,6 +61,8 @@ export class App {
     this.sidebar = new Sidebar($("#sidebar"), {
       open: (id, select) => void this.open(id, select),
       showDocumentMenu: (doc, x, y) => this.showDocumentMenu(doc, x, y),
+      closeExternal: (doc) => void this.closeExternal(doc),
+      showExternalMenu: (doc, x, y) => this.showExternalMenu(doc, x, y),
       showFolderMenu: (x, y) => this.showFolderMenu(x, y),
       leaveSearch: () => (this.session ? this.editor.focus() : undefined),
     });
@@ -117,6 +119,7 @@ export class App {
     window.addEventListener("blur", () => metaDown(false));
     window.addEventListener("focus", () => this.updateAddDay());
 
+    void listen<string>("menu", ({ payload }) => this.onMenu(payload));
     void listen<VaultChanged>("vault-changed", ({ payload }) => void this.onVaultChanged(payload));
   }
 
@@ -125,10 +128,15 @@ export class App {
     this.session = null;
     this.sidebar.setFolder(folder);
     this.sidebar.clearSearch();
-    const listing = await this.refreshList();
-    const first = listing.lastOpened ?? listing.pinned[0]?.id ?? listing.all[0]?.id;
-    if (first) await this.open(first);
-    else this.showEmpty();
+    await this.refreshList();
+    if (!(await this.openNext())) this.showEmpty();
+  }
+
+  /** Opens the note that was open last, if there is any note. */
+  private async openNext(): Promise<boolean> {
+    const next = this.listing.lastOpened ?? this.listing.pinned[0]?.id ?? this.listing.all[0]?.id;
+    if (next) await this.open(next);
+    return next !== undefined;
   }
 
   /** Saves everything, including a pending rename. */
@@ -165,8 +173,12 @@ export class App {
     this.emptyPane.hidden = true;
     this.docPane.hidden = false;
     this.title.value = doc.title;
+    // An external file keeps its name.
+    const external = isExternal(doc.id);
+    this.title.readOnly = external;
+    this.title.title = external ? doc.id : "";
     this.fitTitle();
-    this.editor.load(doc.body, doc.kind === "journal");
+    this.editor.load(doc.body, { journal: doc.kind === "journal", external });
     this.scroller.scrollTop = 0;
     this.updateAddDay();
     this.sidebar.setActive(doc.id);
@@ -225,6 +237,7 @@ export class App {
     const body = this.editor.text;
     return this.enqueue(async () => {
       const summary = await api.save(session.id, title, body);
+      if (isExternal(summary.id)) return;
       this.sidebar.retitle(summary.id, summary.title);
       // The list runs most recently edited first, so an edit can move it.
       const pinned = this.listing.pinned.some((d) => d.id === summary.id);
@@ -235,7 +248,7 @@ export class App {
   /** Renames the file once the title is finished being edited. */
   private commitTitle(): Promise<void> {
     const session = this.session;
-    if (!session) return this.queue;
+    if (!session || isExternal(session.id)) return this.queue;
     const title = normalizeTitle(this.title.value);
     if (title === session.savedTitle) return this.queue;
     void this.flush();
@@ -308,12 +321,9 @@ export class App {
       return;
     }
     if (this.session?.id === doc.id) this.showEmpty();
-    const listing = await this.refreshList();
+    await this.refreshList();
     this.sidebar.refreshSearch();
-    if (current) {
-      const next = listing.lastOpened ?? listing.pinned[0]?.id ?? listing.all[0]?.id;
-      if (next) await this.open(next);
-    }
+    if (current) await this.openNext();
     this.toast(`Moved “${doc.title}” to the Trash`);
   }
 
@@ -330,6 +340,59 @@ export class App {
     );
   }
 
+  // -------------------------------------------------------------------------
+  // Files from outside the notes folder
+
+  private async openExternal() {
+    const path = await choosePath({
+      title: "Open a markdown file",
+      filters: [{ name: "Markdown", extensions: ["md", "markdown"] }],
+    });
+    if (typeof path !== "string") return;
+    try {
+      const id = await api.openExternal(path);
+      this.sidebar.clearSearch();
+      await this.open(id);
+    } catch (err) {
+      this.toast(String(err));
+    }
+  }
+
+  /** Takes a file off the list, saving it first. */
+  private async closeExternal(doc: Summary) {
+    const current = this.session?.id === doc.id;
+    if (current) await this.leave();
+    await this.queue;
+    try {
+      await api.closeExternal(doc.id);
+    } catch (err) {
+      this.toast(String(err));
+    }
+    if (this.session?.id === doc.id) this.showEmpty();
+    await this.refreshList();
+    if (current) await this.openNext();
+  }
+
+  private showExternalMenu(doc: Summary, x: number, y: number) {
+    showMenu(
+      [
+        { label: "Show in Finder", action: () => void revealItemInDir(doc.id) },
+        { label: "Close", action: () => void this.closeExternal(doc) },
+      ],
+      x,
+      y,
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  /** Our items in the menu bar; the ids are from src/main.rs. */
+  private onMenu(id: string) {
+    if (id === "open-external") void this.openExternal();
+  }
+
+  // -------------------------------------------------------------------------
+  // The notes folder
+
   private showFolderMenu(x: number, y: number) {
     showMenu(
       [
@@ -342,7 +405,7 @@ export class App {
   }
 
   private async chooseFolder() {
-    const path = await chooseDirectory({ directory: true, title: "Choose your notes folder" });
+    const path = await choosePath({ directory: true, title: "Choose your notes folder" });
     if (typeof path !== "string") return;
     await this.leave();
     try {
@@ -364,8 +427,7 @@ export class App {
     if (change.removed.includes(session.id)) {
       this.showEmpty();
       this.toast(`“${session.savedTitle}” was removed outside the app`);
-      const next = this.listing.lastOpened ?? this.listing.pinned[0]?.id ?? this.listing.all[0]?.id;
-      if (next) await this.open(next);
+      await this.openNext();
       return;
     }
 

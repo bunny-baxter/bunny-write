@@ -14,18 +14,22 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
+use bunny_write::external::Externals;
 use bunny_write::frontmatter::Kind;
 use bunny_write::search::Hit;
 use bunny_write::state::{Listing, VaultState};
 use bunny_write::vault::{Change, Document, Summary, Vault};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 
-/// The open notes folder and its pins and recents.
+/// The open notes folder with its pins and recents, and any files open from
+/// outside it.
 struct Open {
     vault: Vault,
     state: VaultState,
+    external: Externals,
 }
 
 #[derive(Default)]
@@ -33,6 +37,8 @@ struct App {
     open: Mutex<Option<Open>>,
     /// Dropping the watcher stops it, and with it the thread that drains it.
     watcher: Mutex<Option<RecommendedWatcher>>,
+    /// Watches the folders the external files are in.
+    external_watcher: Mutex<Option<RecommendedWatcher>>,
     /// Set once the frontend has saved everything, so quitting may go ahead.
     flushed: AtomicBool,
     flush_requested: AtomicBool,
@@ -61,6 +67,10 @@ fn not_found() -> io::Error {
 #[derive(Serialize, Deserialize, Default)]
 struct Config {
     folder: Option<PathBuf>,
+    /// External files left open. They are kept here rather than with the pins
+    /// because the notes folder may sync to a computer without these files.
+    #[serde(default)]
+    external: Vec<PathBuf>,
 }
 
 fn config_path(handle: &AppHandle) -> Option<PathBuf> {
@@ -93,12 +103,21 @@ fn open_vault(handle: &AppHandle, app: &App, folder: &Path) -> io::Result<PathBu
         let _ = state.save(&root);
     }
 
+    let mut external = Externals::restore(&load_config(handle).external);
+    external.retain(|path| vault.id_of(path).is_none());
+    let external_paths = external.paths();
+
     // Swap the watcher first so events for the old folder stop arriving.
-    let watcher = watch(handle, &root).map_err(io::Error::other)?;
+    let watcher = watch(handle, &[(&root, RecursiveMode::Recursive)]).map_err(io::Error::other)?;
     *app.watcher
         .lock()
         .map_err(|_| io::Error::other("poisoned"))? = Some(watcher);
-    *app.open.lock().map_err(|_| io::Error::other("poisoned"))? = Some(Open { vault, state });
+    *app.open.lock().map_err(|_| io::Error::other("poisoned"))? = Some(Open {
+        vault,
+        state,
+        external,
+    });
+    watch_external(handle, app, &external_paths);
     Ok(root)
 }
 
@@ -117,6 +136,7 @@ fn open_folder(handle: AppHandle, app: State<App>, path: String) -> CmdResult<St
         &handle,
         &Config {
             folder: Some(root.clone()),
+            ..load_config(&handle)
         },
     )
     .map_err(|e| e.to_string())?;
@@ -133,10 +153,15 @@ struct VaultChanged {
     removed: Vec<String>,
 }
 
-fn watch(handle: &AppHandle, root: &Path) -> notify::Result<RecommendedWatcher> {
+fn watch(
+    handle: &AppHandle,
+    folders: &[(&Path, RecursiveMode)],
+) -> notify::Result<RecommendedWatcher> {
     let (sender, events) = mpsc::channel();
     let mut watcher = notify::recommended_watcher(sender)?;
-    watcher.watch(root, RecursiveMode::Recursive)?;
+    for (folder, mode) in folders {
+        watcher.watch(folder, *mode)?;
+    }
 
     let handle = handle.clone();
     thread::spawn(move || {
@@ -150,6 +175,28 @@ fn watch(handle: &AppHandle, root: &Path) -> notify::Result<RecommendedWatcher> 
         }
     });
     Ok(watcher)
+}
+
+/// Watches the folders of the open external files, replacing the watcher for
+/// the previous ones. A watch on a file itself would lose it when an editor
+/// saves by swapping in a new one.
+fn watch_external(handle: &AppHandle, app: &App, paths: &[PathBuf]) {
+    let mut folders: Vec<_> = paths
+        .iter()
+        .filter_map(|path| Some((path.parent()?, RecursiveMode::NonRecursive)))
+        .collect();
+    folders.sort_by_key(|(folder, _)| *folder);
+    folders.dedup();
+    let watcher = if folders.is_empty() {
+        None
+    } else {
+        watch(handle, &folders)
+            .inspect_err(|err| eprintln!("could not watch the external files: {err}"))
+            .ok()
+    };
+    if let Ok(mut current) = app.external_watcher.lock() {
+        *current = watcher;
+    }
 }
 
 fn apply_events(handle: &AppHandle, batch: Vec<notify::Result<notify::Event>>) {
@@ -168,6 +215,7 @@ fn apply_events(handle: &AppHandle, batch: Vec<notify::Result<notify::Event>>) {
         };
         rescan |= event.need_rescan();
         for path in event.paths {
+            changes.extend(open.external.refresh(&path));
             let markdown = path
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("md"));
@@ -181,6 +229,7 @@ fn apply_events(handle: &AppHandle, batch: Vec<notify::Result<notify::Event>>) {
     }
     if rescan {
         changes.extend(open.vault.rescan());
+        changes.extend(open.external.rescan());
     }
     if changes.is_empty() {
         return;
@@ -194,7 +243,9 @@ fn apply_events(handle: &AppHandle, batch: Vec<notify::Result<notify::Event>>) {
             _ => {}
         }
     }
-    payload.changed.retain(|id| open.vault.contains(id));
+    payload
+        .changed
+        .retain(|id| open.vault.contains(id) || open.external.contains(id));
     if open.state.prune(&open.vault) {
         let _ = open.state.save(open.vault.root());
     }
@@ -207,12 +258,17 @@ fn apply_events(handle: &AppHandle, batch: Vec<notify::Result<notify::Event>>) {
 
 #[tauri::command]
 fn list_documents(app: State<App>) -> CmdResult<Listing> {
-    with_open(&app, |open| Ok(open.state.listing(&open.vault)))
+    with_open(&app, |open| {
+        Ok(open.state.listing(&open.vault, &open.external))
+    })
 }
 
 #[tauri::command]
 fn open_document(app: State<App>, id: String) -> CmdResult<Document> {
     with_open(&app, |open| {
+        if open.external.contains(&id) {
+            return open.external.read(&id);
+        }
         let doc = open.vault.get(&id).ok_or_else(not_found)?;
         open.state.opened(&id);
         open.state.save(open.vault.root())?;
@@ -222,7 +278,12 @@ fn open_document(app: State<App>, id: String) -> CmdResult<Document> {
 
 #[tauri::command]
 fn save_document(app: State<App>, id: String, title: String, body: String) -> CmdResult<Summary> {
-    with_open(&app, |open| open.vault.save(&id, &title, &body))
+    with_open(&app, |open| {
+        if open.external.contains(&id) {
+            return open.external.save(&id, &body);
+        }
+        open.vault.save(&id, &title, &body)
+    })
 }
 
 #[tauri::command]
@@ -274,6 +335,76 @@ fn set_pinned(app: State<App>, id: String, pinned: bool) -> CmdResult<()> {
 #[tauri::command]
 fn search(app: State<App>, query: String) -> CmdResult<Vec<Hit>> {
     with_open(&app, |open| Ok(open.vault.search(&query)))
+}
+
+// ---------------------------------------------------------------------------
+// Files from outside the notes folder
+
+/// Opens a file and returns its id. One that is in the notes folder after all
+/// is simply that note.
+#[tauri::command]
+fn open_external(handle: AppHandle, app: State<App>, path: String) -> CmdResult<String> {
+    let (id, paths) = with_open(&app, |open| {
+        let path = fs::canonicalize(&path)?;
+        if let Some(id) = open.vault.id_of(&path) {
+            // It may be too new for the watcher to have reported.
+            open.vault.refresh(&path);
+            return Ok((id, None));
+        }
+        let id = open.external.open(&path)?;
+        Ok((id, Some(open.external.paths())))
+    })?;
+    if let Some(paths) = paths {
+        external_changed(&handle, &app, paths)?;
+    }
+    Ok(id)
+}
+
+#[tauri::command]
+fn close_external(handle: AppHandle, app: State<App>, id: String) -> CmdResult<()> {
+    let paths = with_open(&app, |open| {
+        open.external.close(&id);
+        Ok(open.external.paths())
+    })?;
+    external_changed(&handle, &app, paths)
+}
+
+fn external_changed(handle: &AppHandle, app: &App, paths: Vec<PathBuf>) -> CmdResult<()> {
+    watch_external(handle, app, &paths);
+    save_config(
+        handle,
+        &Config {
+            external: paths,
+            ..load_config(handle)
+        },
+    )
+    .map_err(|e| e.to_string())
+}
+
+// ---------------------------------------------------------------------------
+// The menu bar
+
+const OPEN_EXTERNAL: &str = "open-external";
+
+/// Tauri's usual menus plus our own items. Choosing one of ours sends its id
+/// to the frontend, which does the work.
+fn build_menu(handle: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let item =
+        |id: &str, text: &str, keys: &str| MenuItem::with_id(handle, id, text, true, Some(keys));
+    let menu = Menu::default(handle)?;
+    for submenu in menu.items()?.iter().filter_map(|kind| kind.as_submenu()) {
+        match submenu.text()?.as_str() {
+            "File" => submenu.insert_items(
+                &[
+                    &item(OPEN_EXTERNAL, "Open External File…", "CmdOrCtrl+O")?,
+                    &PredefinedMenuItem::separator(handle)?,
+                ],
+                0,
+            )?,
+            _ => {}
+        }
+    }
+    Ok(menu)
 }
 
 // ---------------------------------------------------------------------------
@@ -349,6 +480,13 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .manage(App::default())
+        .menu(build_menu)
+        .on_menu_event(|handle, event| {
+            let id = event.id().as_ref();
+            if id == OPEN_EXTERNAL {
+                let _ = handle.emit("menu", id);
+            }
+        })
         .setup(|app| {
             let handle = app.handle();
             #[cfg(debug_assertions)]
@@ -379,6 +517,8 @@ fn main() {
             delete_document,
             set_pinned,
             search,
+            open_external,
+            close_external,
             quit,
             debug_report,
         ])

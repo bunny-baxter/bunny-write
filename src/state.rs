@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::external::Externals;
 use crate::vault::{Summary, Vault};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -27,6 +28,8 @@ pub struct Listing {
     pub all: Vec<Summary>,
     /// The document opened most recently, pinned or not.
     pub last_opened: Option<String>,
+    /// Files open from outside the folder, in the order they were opened.
+    pub external: Vec<Summary>,
 }
 
 impl VaultState {
@@ -86,7 +89,7 @@ impl VaultState {
         before != (self.pinned.len(), self.recent.len())
     }
 
-    pub fn listing(&self, vault: &Vault) -> Listing {
+    pub fn listing(&self, vault: &Vault, external: &Externals) -> Listing {
         let mut all = vault.summaries();
         let pinned = self
             .pinned
@@ -105,6 +108,7 @@ impl VaultState {
             pinned,
             all,
             last_opened,
+            external: external.summaries(),
         }
     }
 }
@@ -130,7 +134,7 @@ mod tests {
         state.opened("A.md");
         state.set_pinned("C.md", true);
 
-        let listing = state.listing(&vault);
+        let listing = state.listing(&vault, &Externals::default());
         assert_eq!(titles(&listing.pinned), ["C"]);
         // Opening doesn't move a document; ties go by title.
         assert_eq!(titles(&listing.all), ["B", "E", "D", "A"]);

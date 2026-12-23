@@ -1,15 +1,20 @@
 // The navigator: search box, pinned documents, all documents, and search
-// results in place of the lists while there is a query.
+// results in place of the lists while there is a query. Files from outside the
+// notes folder get a list of their own while any are open.
 
 import { type Hit, type Kind, type Listing, type Snippet, type Summary, api } from "./api";
 
 export interface SidebarHooks {
   open(id: string, select?: { from: number; to: number }): void;
   showDocumentMenu(doc: Summary, x: number, y: number): void;
+  showExternalMenu(doc: Summary, x: number, y: number): void;
+  closeExternal(doc: Summary): void;
   showFolderMenu(x: number, y: number): void;
   /** Esc in the search box: hand focus back to the editor. */
   leaveSearch(): void;
 }
+
+const CLOSE_ICON = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 4.5 7 7m0-7-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
 
 const JOURNAL_ICON = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M2.5 6.5h11M5.5 1.8v2.4M10.5 1.8v2.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>`;
 
@@ -30,7 +35,7 @@ export class Sidebar {
   private readonly search: HTMLInputElement;
   private readonly nav: HTMLElement;
   private readonly folderLabel: HTMLElement;
-  private listing: Listing = { pinned: [], all: [], lastOpened: null };
+  private listing: Listing = { pinned: [], all: [], lastOpened: null, external: [] };
   private activeId: string | null = null;
 
   private query = "";
@@ -162,6 +167,10 @@ export class Sidebar {
       this.nav.append(element("h2", "nav-heading", "Pinned"));
       this.nav.append(this.renderList(this.listing.pinned));
     }
+    if (this.listing.external.length) {
+      this.nav.append(element("h2", "nav-heading", "External files"));
+      this.nav.append(this.renderExternal(this.listing.external));
+    }
     this.nav.append(element("h2", "nav-heading", "All documents"));
     if (this.listing.all.length) {
       this.nav.append(this.renderList(this.listing.all));
@@ -172,16 +181,41 @@ export class Sidebar {
 
   private renderList(docs: Summary[]): HTMLElement {
     const list = element("ul", "doc-list");
+    for (const doc of docs) list.append(this.renderItem(doc, (x, y) => this.hooks.showDocumentMenu(doc, x, y)));
+    return list;
+  }
+
+  private renderItem(doc: Summary, showMenu: (x: number, y: number) => void): HTMLElement {
+    const item = element("li", "doc-item");
+    item.dataset.id = doc.id;
+    item.classList.toggle("active", doc.id === this.activeId);
+    item.append(icon(doc.kind), element("span", "doc-title", doc.title || "Untitled"));
+    item.addEventListener("click", () => this.hooks.open(doc.id));
+    item.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      showMenu(event.clientX, event.clientY);
+    });
+    return item;
+  }
+
+  /** External files show the folder they're in, as names like README.md
+   * repeat, and a button to close them. */
+  private renderExternal(docs: Summary[]): HTMLElement {
+    const list = element("ul", "doc-list");
     for (const doc of docs) {
-      const item = element("li", "doc-item");
-      item.dataset.id = doc.id;
-      item.classList.toggle("active", doc.id === this.activeId);
-      item.append(icon(doc.kind), element("span", "doc-title", doc.title || "Untitled"));
-      item.addEventListener("click", () => this.hooks.open(doc.id));
-      item.addEventListener("contextmenu", (event) => {
-        event.preventDefault();
-        this.hooks.showDocumentMenu(doc, event.clientX, event.clientY);
+      const item = this.renderItem(doc, (x, y) => this.hooks.showExternalMenu(doc, x, y));
+      item.title = doc.id;
+      const folder = doc.id.split(/[\\/]/).slice(-2, -1)[0];
+      if (folder) item.querySelector(".doc-title")!.append(element("span", "doc-folder", folder));
+      const close = element("button", "doc-close");
+      close.innerHTML = CLOSE_ICON;
+      close.title = "Close";
+      close.setAttribute("aria-label", `Close ${doc.title}`);
+      close.addEventListener("click", (event) => {
+        event.stopPropagation();
+        this.hooks.closeExternal(doc);
       });
+      item.append(close);
       list.append(item);
     }
     return list;

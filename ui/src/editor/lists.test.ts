@@ -1,10 +1,13 @@
-import { EditorSelection, EditorState, type StateCommand, Text } from "@codemirror/state";
+import { EditorSelection, EditorState, type Extension, type StateCommand, Text } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 import {
   checkboxFromBracket,
   continueList,
   deleteIndent,
+  detectIndent,
   indentList,
+  keepNumbering,
+  listIndent,
   listTextStart,
   markerWidget,
   outdentList,
@@ -18,7 +21,7 @@ import { markdownSupport } from "./markdown";
 
 /** Builds a state from text where "|" marks the cursor, or "<" and ">" a
  * selection. */
-function stateOf(marked: string): EditorState {
+function stateOf(marked: string, extra: Extension = []): EditorState {
   let text = marked;
   let selection: EditorSelection;
   if (text.includes("|")) {
@@ -32,12 +35,12 @@ function stateOf(marked: string): EditorState {
     text = text.replace(">", "");
     selection = EditorSelection.single(from, to);
   }
-  return EditorState.create({ doc: text, selection, extensions: [markdownSupport(), renumberLists] });
+  return EditorState.create({ doc: text, selection, extensions: [markdownSupport(), renumberLists, extra] });
 }
 
 /** Runs a command and returns the text with "|" at the cursor. */
-function run(command: StateCommand, marked: string): string {
-  let state = stateOf(marked);
+function run(command: StateCommand, marked: string, extra: Extension = []): string {
+  let state = stateOf(marked, extra);
   const handled = command({ state, dispatch: (tr) => (state = tr.state) });
   if (!handled) return "(not handled)";
   const head = state.selection.main.head;
@@ -233,5 +236,37 @@ describe("where a list line's text starts", () => {
     expect(start("plain")).toBeNull();
     expect(start("\tindented")).toBeNull();
     expect(start("```\n- in code\n```".split("\n")[0])).toBeNull();
+  });
+});
+
+describe("external files", () => {
+  const spaces = (n: number) => listIndent.of(" ".repeat(n));
+
+  it("finds the indentation a file uses", () => {
+    expect(detectIndent("- a\n    - c\n  - b")).toBe("  ");
+    expect(detectIndent("1. a\n   - b")).toBe("   ");
+    expect(detectIndent("- a\n\t- b")).toBe("\t");
+    expect(detectIndent("- a\n- b\n\n    not a list")).toBe("  ");
+  });
+
+  it("indents and outdents one level in the file's own style", () => {
+    expect(run(indentList, "- a\n- b|", spaces(2))).toBe("- a\n  - b|");
+    expect(run(indentList, "- a\n  - b|", spaces(2))).toBe("- a\n  - b|");
+    expect(run(outdentList, "- a\n  - b\n    - c|", spaces(2))).toBe("- a\n  - b\n  - c|");
+    expect(run(deleteIndent, "- a\n  - b\n    |- c", spaces(2))).toBe("- a\n  - b\n  |- c");
+  });
+
+  it("nests far enough under a numbered item", () => {
+    expect(run(indentList, "1. a\n- b|", spaces(2))).toBe("1. a\n   - b|");
+  });
+
+  it("leaves numbering alone in a file that isn't numbered in order", () => {
+    const remove = (text: string, line: number) => {
+      const state = stateOf(`${text}|`, keepNumbering.of(true));
+      const { from, to } = state.doc.line(line);
+      return state.update({ changes: { from, to: to + 1 }, userEvent: "delete" }).state.doc.toString();
+    };
+    expect(remove("1. a\n1. b\n\nText\nMore", 4)).toBe("1. a\n1. b\n\nMore");
+    expect(remove("1. a\n2. b\n3. c", 2)).toBe("1. a\n2. c");
   });
 });

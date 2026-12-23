@@ -431,8 +431,9 @@ fn same_file(a: &Path, b: &Path) -> bool {
 }
 
 /// Writes through a hidden temporary file and a rename, so a crash mid-write
-/// never leaves a half-written note.
-fn write_atomic(path: &Path, contents: &str) -> io::Result<()> {
+/// never leaves a half-written note. The temporary file starts as a copy of
+/// the original, which keeps its permissions and Finder tags.
+pub(crate) fn write_atomic(path: &Path, contents: &str) -> io::Result<()> {
     let dir = path.parent().ok_or_else(not_found)?;
     let name = path
         .file_name()
@@ -440,6 +441,9 @@ fn write_atomic(path: &Path, contents: &str) -> io::Result<()> {
         .ok_or_else(not_found)?;
     let temp = dir.join(format!(".{name}.saving"));
     let result = (|| {
+        if path.exists() {
+            fs::copy(path, &temp)?;
+        }
         let mut file = fs::File::create(&temp)?;
         io::Write::write_all(&mut file, contents.as_bytes())?;
         file.sync_all()?;
@@ -481,7 +485,7 @@ fn file_created(path: &Path) -> Option<String> {
     Some(DateTime::<Local>::from(created).to_rfc3339_opts(SecondsFormat::Secs, false))
 }
 
-fn not_found() -> io::Error {
+pub(crate) fn not_found() -> io::Error {
     io::Error::new(io::ErrorKind::NotFound, "no such document")
 }
 

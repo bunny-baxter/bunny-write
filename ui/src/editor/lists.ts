@@ -9,6 +9,7 @@ import {
   type ChangeSpec,
   EditorSelection,
   EditorState,
+  Facet,
   type Line,
   type StateCommand,
   type Text,
@@ -37,6 +38,28 @@ const ITEM =
   /^([ \t]*)(?:([-*+])|(\d{1,9})([.)]))(?=[ \t]|$)[ \t]*(?:(\[([ xX])\])(?=[ \t]|$)[ \t]?)?/;
 
 export const TAB_COLS = 4;
+
+/** What one level of list indentation is written as: a tab in notes, or in an
+ * external file whatever it uses already. */
+export const listIndent = Facet.define<string, string>({ combine: (values) => values[0] ?? "\t" });
+
+/** Set for external files. Their numbered lists are only renumbered if every
+ * list was in order to begin with, so an edit in one place can't rewrite
+ * lists elsewhere that are numbered "1. 1. 1." on purpose. */
+export const keepNumbering = Facet.define<boolean, boolean>({ combine: (values) => values.some(Boolean) });
+
+/** The list indentation a file uses: tabs, or its narrowest run of spaces.
+ * Two spaces if it has no nested lists to go by. */
+export function detectIndent(text: string): string {
+  let narrowest = "";
+  for (const line of text.split("\n")) {
+    const indent = parseItem(line)?.indent;
+    if (!indent) continue;
+    if (indent.startsWith("\t")) return "\t";
+    if (!narrowest || indent.length < narrowest.length) narrowest = indent;
+  }
+  return " ".repeat(Math.min(narrowest.length, TAB_COLS)) || "  ";
+}
 
 /** Where the text of the list item on the line at `pos` starts, past its
  * marker and checkbox; null if the line isn't a list item. */
@@ -150,14 +173,13 @@ function withChildren(doc: Text, lines: Line[]): Line[] {
   return result;
 }
 
-/** How deep (in columns) the first item of a selection may be indented: one
- * level below the nearest item above it, or not at all if there is none. */
-function maxIndent(doc: Text, lineNumber: number): number | null {
+/** The nearest item above a line in the same list, if there is one. */
+function itemAbove(doc: Text, lineNumber: number): ListItem | null {
   for (let n = lineNumber - 1; n >= 1; n--) {
     const line = doc.line(n);
     if (isBlank(line)) continue;
     const item = parseItem(line.text);
-    if (item) return item.cols + TAB_COLS;
+    if (item) return item;
     if (columns(leadingWhitespace(line.text)) > 0) continue; // text inside an item
     return null;
   }
@@ -177,13 +199,18 @@ function dedent(line: Line, cols: number): ChangeSpec | null {
 }
 
 /** The width one outdent removes, judged by the first indented line. */
-function outdentWidth(lines: Line[]): number {
+function outdentWidth(state: EditorState, lines: Line[]): number {
   for (const line of lines) {
     const ws = leadingWhitespace(line.text);
     if (ws.startsWith("\t")) return TAB_COLS;
-    if (ws.length) return Math.min(TAB_COLS, /^ */.exec(ws)![0].length) || TAB_COLS;
+    if (ws.length) return Math.min(spacesPerLevel(state), /^ */.exec(ws)![0].length) || TAB_COLS;
   }
   return TAB_COLS;
+}
+
+/** How many leading spaces count as one level. */
+function spacesPerLevel(state: EditorState): number {
+  return columns(state.facet(listIndent));
 }
 
 function apply(state: EditorState, dispatch: (tr: Transaction) => void, changes: ChangeSpec[], extra: TransactionSpec = {}) {
@@ -202,7 +229,8 @@ function apply(state: EditorState, dispatch: (tr: Transaction) => void, changes:
 }
 
 /** Tab: in a code block, a tab character. On plain lines, make them bullets.
- * On list items, indent them and their children one level. */
+ * On list items, indent them and their children one level, never more than
+ * one level below the item above. */
 export const indentList: StateCommand = ({ state, dispatch }) => {
   const lines = selectedLines(state);
   if (inCodeBlock(state, lines[0].from)) {
@@ -223,12 +251,15 @@ export const indentList: StateCommand = ({ state, dispatch }) => {
     return true;
   }
 
-  const limit = maxIndent(state.doc, lines[firstItem].number);
-  if (limit === null || items[firstItem]!.cols + TAB_COLS > limit) return true;
+  const above = itemAbove(state.doc, lines[firstItem].number);
+  if (above === null || items[firstItem]!.cols > above.cols) return true;
+  let indent = state.facet(listIndent);
+  // Under "1. ", markdown needs three spaces to nest.
+  if (indent === "  " && above.number !== null) indent = "   ";
 
   const changes = withChildren(state.doc, lines)
     .filter((line) => !isBlank(line))
-    .map((line) => ({ from: line.from, insert: "\t" }));
+    .map((line) => ({ from: line.from, insert: indent }));
   apply(state, dispatch, changes);
   return true;
 };
@@ -249,7 +280,7 @@ export const outdentList: StateCommand = ({ state, dispatch }) => {
 function outdentChanges(state: EditorState, lines: Line[]): ChangeSpec[] {
   const selected = new Set(lines.map((l) => l.number));
   const block = withChildren(state.doc, lines).filter((line) => !isBlank(line));
-  const width = outdentWidth(block);
+  const width = outdentWidth(state, block);
   const changes: ChangeSpec[] = [];
   for (const line of block) {
     if (leadingWhitespace(line.text).length > 0) {
@@ -307,7 +338,7 @@ export const deleteIndent: StateCommand = ({ state, dispatch }) => {
   const line = state.doc.lineAt(range.head);
   const item = parseItem(line.text);
   if (!item || item.indent.length === 0 || range.head - line.from !== item.indent.length) return false;
-  const width = item.indent.endsWith("\t") ? 1 : Math.min(TAB_COLS, /( *)$/.exec(item.indent)![1].length) || 1;
+  const width = item.indent.endsWith("\t") ? 1 : Math.min(spacesPerLevel(state), /( *)$/.exec(item.indent)![1].length) || 1;
   const from = line.from + item.indent.length - width;
   apply(state, dispatch, [{ from, to: from + width }], { userEvent: "delete.backward" });
   return true;
@@ -400,6 +431,7 @@ export const renumberLists = EditorState.transactionFilter.of((tr) => {
     tr.isUserEvent("input.drop") ||
     tr.isUserEvent("move");
   if (!relevant) return tr;
+  if (tr.startState.facet(keepNumbering) && renumber(tr.startState.doc).length > 0) return tr;
   const changes = renumber(tr.newDoc);
   if (changes.length === 0) return tr;
   return [tr, { changes, sequential: true }];
