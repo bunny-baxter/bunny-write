@@ -385,6 +385,8 @@ fn external_changed(handle: &AppHandle, app: &App, paths: Vec<PathBuf>) -> CmdRe
 // The menu bar
 
 const OPEN_EXTERNAL: &str = "open-external";
+const COPY_FOR_SLACK: &str = "copy-for-slack";
+const COPY_FOR_DOCS: &str = "copy-for-docs";
 
 /// Tauri's usual menus plus our own items. Choosing one of ours sends its id
 /// to the frontend, which does the work.
@@ -400,6 +402,14 @@ fn build_menu(handle: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
                     &PredefinedMenuItem::separator(handle)?,
                 ],
                 0,
+            )?,
+            // After Undo, Redo, a separator, Cut and Copy.
+            "Edit" => submenu.insert_items(
+                &[
+                    &item(COPY_FOR_SLACK, "Copy for Slack", "CmdOrCtrl+Shift+C")?,
+                    &item(COPY_FOR_DOCS, "Copy for Google Docs", "CmdOrCtrl+Alt+C")?,
+                ],
+                5,
             )?,
             _ => {}
         }
@@ -483,7 +493,7 @@ fn main() {
         .menu(build_menu)
         .on_menu_event(|handle, event| {
             let id = event.id().as_ref();
-            if id == OPEN_EXTERNAL {
+            if [OPEN_EXTERNAL, COPY_FOR_SLACK, COPY_FOR_DOCS].contains(&id) {
                 let _ = handle.emit("menu", id);
             }
         })

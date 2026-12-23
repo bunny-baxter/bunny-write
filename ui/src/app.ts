@@ -6,6 +6,7 @@
 // rename and the save after it must not cross.
 
 import { listen } from "@tauri-apps/api/event";
+import { writeHtml } from "@tauri-apps/plugin-clipboard-manager";
 import { open as choosePath } from "@tauri-apps/plugin-dialog";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { type Doc, type Kind, type Listing, type Summary, type VaultChanged, api, isExternal } from "./api";
@@ -385,9 +386,26 @@ export class App {
   }
 
   // -------------------------------------------------------------------------
+  // Copying for other apps
+
+  private async copyFor(target: "slack" | "docs") {
+    if (!this.session) return;
+    const what = this.editor.hasSelection ? "Copied" : "Copied the whole document";
+    const { html, text } = this.editor.clip(target);
+    if (!text) return;
+    try {
+      await writeHtml(html, text);
+      this.toast(`${what} for ${target === "slack" ? "Slack" : "Google Docs"}`);
+    } catch (err) {
+      this.toast(String(err));
+    }
+  }
+
   /** Our items in the menu bar; the ids are from src/main.rs. */
   private onMenu(id: string) {
     if (id === "open-external") void this.openExternal();
+    else if (id === "copy-for-slack") void this.copyFor("slack");
+    else if (id === "copy-for-docs") void this.copyFor("docs");
   }
 
   // -------------------------------------------------------------------------

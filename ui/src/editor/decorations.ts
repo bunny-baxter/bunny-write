@@ -180,7 +180,7 @@ function isQuoteFence(text: string): boolean {
  * for a whole document. Cached per document version. */
 const fencedQuoteCache = new WeakMap<Text, { fences: Set<number>; inside: Set<number> }>();
 
-function fencedQuotes(doc: Text) {
+export function fencedQuotes(doc: Text) {
   let found = fencedQuoteCache.get(doc);
   if (found) return found;
   found = { fences: new Set(), inside: new Set() };
@@ -378,7 +378,7 @@ export function urlAt(view: EditorView, pos: number): string | null {
   return null;
 }
 
-function normalizeUrl(raw: string): string | null {
+export function normalizeUrl(raw: string): string | null {
   const url = raw.trim().replace(/^<|>$/g, "");
   if (/^(https?|mailto):/i.test(url)) return url;
   if (/^www\./i.test(url)) return `https://${url}`;

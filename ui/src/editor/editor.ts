@@ -30,6 +30,7 @@ import {
   keymap,
   placeholder,
 } from "@codemirror/view";
+import { type Clip, clipForDocs, clipForSlack } from "./copy";
 import { blockStyles, editorClicks, isJournal, remeasureWhenFontsLoad } from "./decorations";
 import { toggleStyle } from "./format";
 import { addDayEdit } from "./journal";
@@ -298,6 +299,19 @@ export class Editor {
   /** Shows a different document, with fresh undo history. */
   load(text: string, options: DocumentOptions) {
     this.view.setState(this.createState(text, options));
+  }
+
+  /** The selection, or with nothing selected the whole document, formatted
+   * for another app. */
+  clip(target: "slack" | "docs"): Clip {
+    const { state } = this.view;
+    const { main } = state.selection;
+    const [from, to] = main.empty ? [0, state.doc.length] : [main.from, main.to];
+    return (target === "slack" ? clipForSlack : clipForDocs)(state, from, to);
+  }
+
+  get hasSelection(): boolean {
+    return !this.view.state.selection.main.empty;
   }
 
   get text(): string {

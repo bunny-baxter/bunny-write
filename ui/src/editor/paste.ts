@@ -8,7 +8,7 @@
 // paragraph, or a margin bigger than a heading's usual space below it.
 
 /** How a stretch of text is styled. */
-interface Style {
+export interface Style {
   bold: boolean;
   italic: boolean;
   strike: boolean;
@@ -16,7 +16,7 @@ interface Style {
   href: string | null;
 }
 
-interface Run extends Style {
+export interface Run extends Style {
   text: string;
 }
 
@@ -42,7 +42,7 @@ interface Context {
   heading: number;
 }
 
-const PLAIN: Style = { bold: false, italic: false, strike: false, code: false, href: null };
+export const PLAIN: Style = { bold: false, italic: false, strike: false, code: false, href: null };
 
 const MONOSPACE =
   /mono|courier|consolas|menlo|monaco|inconsolata|source code|fira code|jetbrains|cascadia|\bhack\b/i;
@@ -382,7 +382,7 @@ function render(blocks: Block[]): string {
   return lines.join("\n");
 }
 
-function sameStyle(a: Style, b: Style): boolean {
+export function sameStyle(a: Style, b: Style): boolean {
   return (
     a.bold === b.bold &&
     a.italic === b.italic &&
