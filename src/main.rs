@@ -305,7 +305,7 @@ fn request_flush(handle: &AppHandle) {
 // Debug builds only: with BUNNY_EVAL set to a file path, the window runs that
 // file's JavaScript every time the file changes, and the script can print
 // results to the terminal through `debug_report`. This drives the UI when real
-// input can't reach it, e.g. while the screen is locked. See CLAUDE.md.
+// input can't reach it, e.g. while the screen is locked. See AGENTS.md.
 
 #[cfg(debug_assertions)]
 fn watch_eval_file(handle: &AppHandle) {

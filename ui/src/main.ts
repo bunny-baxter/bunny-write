@@ -19,7 +19,7 @@ async function startApp(folder: string) {
   document.getElementById("welcome")!.hidden = true;
   document.getElementById("app")!.hidden = false;
   app ??= new App();
-  // For the BUNNY_EVAL test hook (see CLAUDE.md).
+  // For the BUNNY_EVAL test hook (see AGENTS.md).
   if (import.meta.env.DEV) (window as unknown as { bunny: App }).bunny = app;
   await app.start(folder);
 }
