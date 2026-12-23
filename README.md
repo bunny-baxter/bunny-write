@@ -27,6 +27,7 @@ tools (`xcode-select --install`). Only macOS is set up for now.
 npm install
 npx tauri dev      # run it
 npx tauri build    # make target/release/bundle/macos/Bunny Write.app
+tools/install.sh   # build it, install it in /Applications, and open it
 ```
 
 To run the tests:
