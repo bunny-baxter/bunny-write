@@ -1,7 +1,6 @@
 {
   "$schema": "./node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Bunny Write",
-  "version": "0.1.0",
   "identifier": "com.bunnywrite.app",
   "build": {
     "beforeDevCommand": "npm run dev",
